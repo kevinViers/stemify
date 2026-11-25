@@ -521,6 +521,14 @@ private fun QueuePanel(bottomPad: Dp = 0.dp, leading: (androidx.compose.foundati
     val list = androidx.compose.foundation.lazy.rememberLazyListState(
         initialFirstVisibleItemIndex = if (leading == null && history.isNotEmpty()) 1 + history.size else 0,
     )
+    // Shuffle on or off rebuilds the queue, so the list would stay where it was (often the top, or
+    // the stems scrolled away). Land on the playing song again; with stems above, back on the stems.
+    var shuffleSeen by remember { mutableStateOf(shuffle) }
+    LaunchedEffect(shuffle) {
+        if (shuffle == shuffleSeen) return@LaunchedEffect
+        shuffleSeen = shuffle
+        list.scrollToItem(if (leading == null && history.isNotEmpty()) 1 + history.size else 0)
+    }
     fun at(uid: Long) = pm.queue.value.indexOfFirst { it.uid == uid }
     fun remove(uid: Long) { at(uid).takeIf { it >= 0 }?.let(pm::removeAt) }
 
