@@ -8,6 +8,7 @@ Rectangle {
     color: X.green
 
     T {
+        id: state
         x: 10
         height: parent.height
         color: "#FFFFFF"
@@ -17,15 +18,24 @@ Rectangle {
             : player.status === "playing" ? "Playing" + (player.presetLabel && player.presetLabel !== "Full Mix" ? " · " + player.presetLabel : "")
             : "Ready"
     }
+    Item {  // the playing song's place in the queue
+        visible: sb.win.placeText !== ""
+        x: library.progress >= 0 ? 326 : state.x + state.implicitWidth + 12
+        width: pl.implicitWidth + 16
+        height: parent.height
+        Rectangle { anchors.fill: parent; color: plm.pressed ? X.greenDark : plm.containsMouse ? X.greenHover : "transparent" }
+        T { id: pl; anchors.centerIn: parent; color: "#FFFFFF"; text: "Song " + sb.win.placeText }
+        MouseArea { id: plm; anchors.fill: parent; hoverEnabled: true; onClicked: sb.win.goToPlaying() }
+        Tip { target: plm; text: "Go to the playing song in the queue (Ctrl+G)" }
+    }
     Rectangle {  // progress for Calculating, like Excel's
         visible: library.progress >= 0
         x: 190
         anchors.verticalCenter: parent.verticalCenter
         width: 120
         height: 8
-        color: "#FFFFFF"
-        opacity: 0.9
-        Rectangle { width: parent.width * Math.max(0, library.progress); height: parent.height; color: "#9FD2B4" }
+        color: X.greenDark
+        Rectangle { width: parent.width * Math.max(0, Math.min(1, library.progress)); height: parent.height; color: "#FFFFFF" }
     }
 
     Row {

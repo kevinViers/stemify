@@ -48,6 +48,30 @@ FocusScope {
         win.curCol = c
         if (!extend) { win.anchorRow = r; win.anchorCol = c }
         ensureVisible(r, c)
+        noteScroll()
+    }
+
+    // ---- the playing song: the Queue sheet opens on it and keeps up with it, unless you've
+    // scrolled away from it ----
+    property bool following: true
+    function rowShown(r) { return r >= 0 && (r + 1) * rowH > table.contentY && r * rowH < table.contentY + table.height }
+    function noteScroll() { following = rowShown(library.playingRow) }
+    function scrollToPlaying() {
+        var r = library.playingRow
+        if (r < 0) return
+        // a few played songs stay above it, and what's coming fills the rest
+        table.contentY = Math.max(0, Math.min((r - 4) * rowH, rows * rowH - table.height))
+        following = true
+    }
+    function goToPlaying() {
+        if (library.playingRow < 0) return
+        win.curRow = win.anchorRow = library.playingRow
+        win.curCol = win.anchorCol = Math.min(1, cols.length - 1)
+        scrollToPlaying()
+    }
+    Connections {
+        target: library
+        function onPlaceChanged() { if (library.layout === "queue" && g.following) Qt.callLater(g.scrollToPlaying) }
     }
 
     TextMetrics { id: rowNumW; font.family: uiFont; font.pixelSize: X.fsSmall; text: String(g.rows + 40) }
@@ -140,15 +164,16 @@ FocusScope {
                     required property int index
                     readonly property int r: Math.floor(table.contentY / g.rowH) + index
                     readonly property bool sel: r >= win.selTop && r <= win.selBottom
+                    readonly property bool now: r === library.playingRow
                     y: r * g.rowH - table.contentY
                     width: rowHead.width
                     height: g.rowH
-                    color: sel ? X.headerSel : X.header
+                    color: now ? X.nowFill : sel ? X.headerSel : X.header
                     T {
                         anchors.centerIn: parent
                         text: parent.r + 2
                         font.pixelSize: X.fsSmall
-                        color: parent.sel ? X.greenText : X.ink
+                        color: parent.now ? "#FFFFFF" : parent.sel ? X.greenText : X.ink
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: X.headerLine }
                     Rectangle { anchors.right: parent.right; width: parent.sel ? 2 : 1; height: parent.height; color: parent.sel ? X.accent : X.headerLine }
@@ -267,7 +292,19 @@ FocusScope {
             columnWidthProvider: (c) => g.colW(c)
             rowHeightProvider: (r) => g.rowH
             interactive: false  // the wheel and the scrollbars move it; dragging selects
-            ScrollBar.vertical: XScrollBar { id: vbar }
+            ScrollBar.vertical: XScrollBar {
+                id: vbar
+                onPressedChanged: if (!pressed) g.noteScroll()
+                Rectangle {  // where the playing song is in the whole sheet
+                    visible: library.playingRow >= 0
+                    z: 2
+                    x: 1
+                    y: Math.round((library.playingRow + 0.5) / Math.max(1, g.rows) * (parent.height - height))
+                    width: parent.width - 2
+                    height: 3
+                    color: X.greenText
+                }
+            }
             ScrollBar.horizontal: XScrollBar { id: hbar }
             Connections {
                 target: g.win
@@ -282,8 +319,9 @@ FocusScope {
                 required property string align
                 required property string cellStyle
                 required property bool playing
+                required property bool played
                 readonly property bool bar: cellStyle.indexOf("bar:") === 0
-                color: cellStyle === "good" ? X.good : (row % 2 === 1 ? X.tableBand : X.paper)
+                color: playing ? X.nowFill : cellStyle === "good" && !played ? X.good : (row % 2 === 1 ? X.tableBand : X.paper)
                 Rectangle {  // data bar
                     visible: cell.bar
                     x: 2
@@ -306,23 +344,10 @@ FocusScope {
                     font.family: cellFont
                     font.pixelSize: Math.round(X.fsCell * g.z100)
                     font.bold: cell.playing
-                    color: cell.cellStyle === "good" ? X.goodText : X.cellText
+                    color: cell.playing ? "#FFFFFF" : cell.played ? X.inkFaint : cell.cellStyle === "good" ? X.goodText : X.cellText
                     text: cell.cellStyle === "good" ? cell.display + " stems" : cell.display
                     elide: cell.align === "right" ? Text.ElideLeft : Text.ElideRight
                     renderType: Text.NativeRendering
-                }
-                // Excel's green error triangle, here marking the song that's playing
-                Canvas {
-                    visible: cell.playing && cell.column === 0
-                    width: 7
-                    height: 7
-                    property bool dk: X.dark
-                    onDkChanged: requestPaint()
-                    onPaint: {
-                        var c = getContext("2d")
-                        c.fillStyle = X.accent
-                        c.beginPath(); c.moveTo(0, 0); c.lineTo(7, 0); c.lineTo(0, 7); c.closePath(); c.fill()
-                    }
                 }
             }
 
@@ -398,6 +423,7 @@ FocusScope {
                     if (w.modifiers & Qt.ShiftModifier) { dx = dy; dy = 0 }
                     table.contentY = Math.max(0, Math.min(table.contentY - dy, table.contentHeight - table.height))
                     table.contentX = Math.max(0, Math.min(table.contentX - dx, Math.max(0, table.contentWidth - table.width)))
+                    g.noteScroll()
                 }
             }
         }
@@ -473,7 +499,12 @@ FocusScope {
     property bool switching: false
     Connections {
         target: library
-        function onSheetSwitched() { g.switching = true; table.contentY = 0; table.contentX = 0 }
+        function onSheetSwitched() {
+            g.switching = true
+            table.contentY = 0
+            table.contentX = 0
+            if (library.layout === "queue") Qt.callLater(g.goToPlaying)
+        }
     }
     Connections {
         target: sheetModel
@@ -493,6 +524,7 @@ FocusScope {
         Action { text: "Open"; icon.name: "right"; onTriggered: library.activate(g.win.curRow, 0) }
         Action { text: "New Playlist from Selection…"; icon.name: "playlist_new"; onTriggered: g.win.newPlaylist() }
         Action { text: "Copy"; onTriggered: g.win.copySelection() }
+        Action { text: "Go To Playing Song"; enabled: library.place.pos > 0; onTriggered: g.win.goToPlaying() }
         MenuSeparator {}
         Action {
             text: "Delete Rows"

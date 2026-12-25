@@ -23,6 +23,7 @@ class Library(QObject):
     sheetChanged = Signal()  # anything about the current sheet: data, sort, columns
     sheetSwitched = Signal()  # a different sheet is showing: selection and scroll start over
     statusChanged = Signal()
+    placeChanged = Signal()  # where the playing song is: on this sheet, and in the queue
     toast = Signal(str)
     _done = Signal(str, object)  # worker results, delivered on the GUI thread
 
@@ -139,6 +140,7 @@ class Library(QObject):
                     if s is self._tabs[self._current]:
                         self.model.set_sheet(s)
                     self.sheetChanged.emit()
+                    self.placeChanged.emit()
         elif tag == "playlists":
             self.playlists = result
             self._tabs[3].rows = self._playlist_rows()
@@ -200,6 +202,7 @@ class Library(QObject):
                 self._apply_sort(s)
         self.model.refresh()
         self.sheetChanged.emit()
+        self.placeChanged.emit()
         self.statusChanged.emit()
 
     def _entry(self, t):
@@ -234,6 +237,7 @@ class Library(QObject):
             self.model.set_sheet(self._tabs[i])
             self.tabsChanged.emit()
             self.sheetChanged.emit()
+            self.placeChanged.emit()
 
     @Slot(int)
     def closeTab(self, i):
@@ -277,7 +281,7 @@ class Library(QObject):
         kind, r = s.row_kind(row), s.rows[row]
         if kind == SONG:
             if s.layout == "queue":
-                self.player.skipTo(row)
+                self.player.skipTo(self._queue_index(r))
                 return
             songs = [x for i, x in enumerate(s.rows) if s.row_kind(i) == SONG]
             self.player.play_tracks(songs, songs.index(r))
@@ -336,7 +340,7 @@ class Library(QObject):
     def removeRows(self, r0, r1):
         s = self.sheet
         if s.layout == "queue":
-            for i in range(min(r1, len(s.rows) - 1), r0 - 1, -1):
+            for i in sorted((self._queue_index(r) for r in s.rows[max(0, r0):r1 + 1]), reverse=True):
                 self.player.removeAt(i)
         elif s.sid.startswith("playlist:"):
             key = s.sid.split(":", 1)[1]
@@ -380,11 +384,42 @@ class Library(QObject):
     # ---- queue sheet ------------------------------------------------------------------
     def update_queue(self):
         q = self._tabs[5]
-        first = getattr(self.player, "queue_offset", 0) + 1  # a remote device's queue arrives as a window
-        q.rows = [dict(self._song_rows([t])[0], pos=first + i) for i, t in enumerate(self.player.queue)]
+        first = self._queue_first()
+        q.rows = [dict(t, pos=first + i) for i, t in enumerate(self._song_rows(self.player.queue))]
+        if q.sort:
+            self._apply_sort(q)
         if self._current == 5:
             self.model.refresh()
-        self.model.set_playing(self.player.current_key(), self.player.index)
+        self.update_playing()
+
+    def _queue_first(self):
+        """The "#" of the first song we hold: a remote device's queue arrives as a window."""
+        return getattr(self.player, "queue_offset", 0) + 1
+
+    def _queue_index(self, row):
+        """A queue sheet row -> its index in the player's queue, however the sheet is sorted."""
+        return row["pos"] - self._queue_first()
+
+    def update_playing(self):
+        """The playing song, or its place in the queue, changed."""
+        p = self.player
+        self.model.set_playing(p.current_key(), self._queue_first() + p.index if p.index >= 0 else 0)
+        self.placeChanged.emit()
+
+    def _get_playing_row(self):
+        return self.model.playing_row()
+
+    def _get_place(self):
+        """{pos, count, next, nextArtist, afterMs}: the playing song's place in the queue, what
+        follows it, and how much music is left after it. Empty with nothing playing."""
+        p = self.player
+        if p is None or not (0 <= p.index < len(p.queue)):
+            return {}
+        q, i = p.queue, p.index
+        j = i if p.repeat == "one" else i + 1 if i + 1 < len(q) else 0 if p.repeat == "all" else -1
+        return {"pos": self._queue_first() + i, "count": max(getattr(p, "total", 0), len(q)),
+                "next": q[j]["title"] if j >= 0 else "", "nextArtist": q[j]["artist"] if j >= 0 else "",
+                "afterMs": sum(t.get("durationMs") or 0 for t in q[i + 1:])}
 
     # ---- search, sort ------------------------------------------------------------------
     @Slot(str)
@@ -407,6 +442,7 @@ class Library(QObject):
         self._apply_sort(s)
         self.model.refresh()
         self.sheetChanged.emit()
+        self.placeChanged.emit()
 
     @Slot(int, bool)
     def sortTo(self, col, desc):
@@ -416,6 +452,7 @@ class Library(QObject):
             self._apply_sort(s)
             self.model.refresh()
             self.sheetChanged.emit()
+            self.placeChanged.emit()
 
     @staticmethod
     def _apply_sort(s):
@@ -531,6 +568,8 @@ class Library(QObject):
     loading = Property(bool, _get_loading, notify=sheetChanged)
     sortColumn = Property(int, _get_sort_col, notify=sheetChanged)
     sortDescending = Property(bool, _get_sort_desc, notify=sheetChanged)
+    playingRow = Property(int, _get_playing_row, notify=placeChanged)
+    place = Property("QVariantMap", _get_place, notify=placeChanged)
     status = Property(str, _get_status, notify=statusChanged)
     progress = Property(float, _get_progress, notify=statusChanged)
     counts = Property("QVariantMap", _get_counts, notify=statusChanged)

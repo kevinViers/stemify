@@ -301,6 +301,8 @@ class Player(QObject):
         self.repeat = {"off": "all", "all": "one", "one": "off"}[self.repeat]
         if self.engine.duration:
             self._prepare_next(500)
+        if self.library:
+            self.library.update_playing()  # what's up next may have changed
         self.changed.emit()
         self._save_soon()
 
@@ -342,7 +344,7 @@ class Player(QObject):
             self.mix = {}
         self.engine.pause()
         if self.library:
-            self.library.model.set_playing(track["key"], i)
+            self.library.update_playing()
         self.changed.emit()
         self.waveChanged.emit()
         self._pending_seek = start
@@ -589,7 +591,7 @@ class Player(QObject):
             self.mix = {}
         track = self.current()
         if self.library and track:
-            self.library.model.set_playing(track["key"], i)
+            self.library.update_playing()
         self._wave_raw = None
         self._push_mix()
         self.changed.emit()
