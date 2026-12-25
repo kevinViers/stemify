@@ -37,11 +37,13 @@ stem server, which has to be reachable on its own.
 | Quick Access Toolbar | Play/Pause, Undo = previous song, Redo = next song |
 | Home → Playback | Play, previous / next, Back 10s / Ahead 10s, stop, shuffle, repeat |
 | Format Mix task pane | Now playing, a sparkline of the song to seek on, and the stems as a column chart: drag a column to set its level, double-click for 0 dB, M / S below. Under it, a live spectrum of each stem after its fader, redrawn every frame (240Hz on a 240Hz panel) |
-| Green triangle in a cell | The song that's playing |
+| Solid green row | The song that's playing. A green mark on the scrollbar shows where it is in the sheet |
+| Queue sheet | Opens on the playing song and keeps up with it (unless you scroll away). Songs already played are gray |
+| "Song 29 of 129" in the status bar and the task pane | Your place in the queue, with what's next and how much music is left. Click it, or press Ctrl+G, to go to the playing song |
 | `#GETTING_DATA` | A playlist loading from Plex |
 | File → Info / Account / Options | Library and server status, Plex sign-in, server addresses, token, stem quality and folders |
 
-Keys: Space play/pause, Ctrl+←/→ previous/next, Ctrl+Shift+←/→ 10 seconds back/ahead, V vocals on/off, arrows/Shift+arrows select,
+Keys: Space play/pause, Ctrl+←/→ previous/next, Ctrl+Shift+←/→ 10 seconds back/ahead, V vocals on/off, Ctrl+G go to the playing song, arrows/Shift+arrows select,
 Ctrl+C copies cells as text, Ctrl+Q quits. The media keys, the desktop's media controls and
 KDE Connect on the phone work through MPRIS.
 
@@ -52,7 +54,8 @@ KDE Connect on the phone work through MPRIS.
   (4 GB, oldest first out), as Opus 256 kbps unless File → Options → Stem quality is set to
   Lossless FLAC. Songs without stems play the original from the music share, or from
   Plex if the share isn't there.
-- A decoder thread reads every stem about 1.5 s ahead of the playhead, so songs start at once
+- A decoder thread reads every stem up to 20 s ahead of the playhead, so a busy file server
+  doesn't interrupt the music. If it still falls behind, the log says "audio ran dry". Songs start at once
   and nothing is decoded whole; the audio callback mixes with click-free gain ramps. The fader
   taper matches the phone (0.8 = 0 dB, top = +3.9 dB).
 - Plays are reported to Plex (now playing, and the play count at 90%).

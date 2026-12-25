@@ -213,6 +213,47 @@ Rectangle {
                 }
             }
 
+            // ---- the place in the queue, and what's next: click for the Queue sheet ----
+            Rectangle {
+                id: queueBox
+                readonly property var place: library.place
+                function span(ms) {
+                    var m = Math.round(ms / 60000), h = Math.floor(m / 60)
+                    return h > 0 ? h + " h " + (m % 60) + " min" : m + " min"
+                }
+                visible: place.pos > 0
+                width: parent.width
+                height: 62
+                color: qm.containsMouse ? X.hoverSoft : X.paper
+                border.color: X.borderSoft
+                T { x: 8; y: 6; height: 18; text: "Song " + pane.win.placeText; font.bold: true }
+                T {
+                    anchors { right: parent.right; rightMargin: 8 }
+                    y: 6
+                    height: 18
+                    color: X.inkSoft
+                    text: queueBox.place.afterMs > 0 ? queueBox.span(queueBox.place.afterMs) + " after this" : "Last song"
+                }
+                Rectangle {  // how far through the queue
+                    x: 8
+                    y: 28
+                    width: parent.width - 16
+                    height: 4
+                    color: X.paperAlt
+                    Rectangle { width: parent.width * Math.min(1, (queueBox.place.pos || 0) / Math.max(1, queueBox.place.count || 1)); height: parent.height; color: X.accent }
+                }
+                T {
+                    x: 8
+                    y: 37
+                    width: parent.width - 16
+                    height: 18
+                    color: X.inkSoft
+                    text: queueBox.place.next ? "Next: " + queueBox.place.next + (queueBox.place.nextArtist ? " - " + queueBox.place.nextArtist : "") : "Nothing after this song"
+                }
+                MouseArea { id: qm; anchors.fill: parent; hoverEnabled: true; onClicked: pane.win.goToPlaying() }
+                Tip { target: qm; text: "Go to the playing song in the queue (Ctrl+G)" }
+            }
+
             // ---- section: Stem Mix ----
             Row {
                 spacing: 6

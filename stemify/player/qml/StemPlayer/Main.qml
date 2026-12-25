@@ -68,6 +68,9 @@ Window {
     function openBackstage(page) { backstage.page = page; backstage.visible = true }
     function closeBackstage() { backstage.visible = false; focusGrid() }
     function focusGrid() { grid.forceActiveFocus() }
+    readonly property string placeText: library.place.pos > 0 ? library.place.pos + " of " + library.place.count : ""
+    // Excel's Go To, for the one place worth going: the playing song on the Queue sheet
+    function goToPlaying() { library.current = 5; Qt.callLater(grid.goToPlaying); focusGrid() }
     function focusSearch() { ribbon.focusSearch() }
     function selectAll() { anchorRow = 0; anchorCol = 0; curRow = Math.max(0, grid.rows - 1); curCol = Math.max(0, library.columns.length - 1) }
     function copySelection() { library.copyCells(anchorRow, anchorCol, curRow, curCol); messages.show("Copied " + (selBottom - selTop + 1) + " rows") }
@@ -104,6 +107,7 @@ Window {
     onDevEvalChanged: if (devEval) { try { console.log("eval:", eval(devEval)) } catch (e) { console.log("eval error:", e) } }
 
     Shortcut { sequence: "Ctrl+F"; onActivated: win.focusSearch() }
+    Shortcut { sequence: "Ctrl+G"; onActivated: win.goToPlaying() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
     Shortcut { sequence: "Media Play"; onActivated: player.toggle() }
     Shortcut { sequence: "Ctrl+Right"; context: Qt.ApplicationShortcut; enabled: !grid.activeFocus; onActivated: player.next() }

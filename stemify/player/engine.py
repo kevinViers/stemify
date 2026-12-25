@@ -24,7 +24,9 @@ import soundfile as sf
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 CHUNK = 8192  # frames per decoder read
-AHEAD = 1.5  # seconds buffered ahead of the playhead
+# Seconds buffered ahead of the playhead. A busy file server stalls reads for a second or more at
+# a time, so this is deep; six stems take about 2 MB a second.
+AHEAD = 20.0
 BLOCK = 1024
 LATENCY = 0.15  # roomy: Python shares the GIL with library loading
 RING = 64
@@ -230,6 +232,8 @@ class PlayerEngine(QObject):
         self._master_cur = self._master
         # callback-owned
         self._underrun = False
+        self._dry = 0  # frames of silence played mid-song because the decoder fell behind
+        self._dry_seen = 0
         self._mix = np.zeros((BLOCK * 8, 2), np.float32)
         self._tbuf = np.zeros((BLOCK * 8, 2), np.float32)
         self._ramp = np.zeros(0, np.float32)
@@ -253,19 +257,23 @@ class PlayerEngine(QObject):
 
     # ---- decoder thread --------------------------------------------------------------
     def _pick(self):
-        """The voice that most needs decoding: one being sought, else the least buffered."""
-        best, best_ahead = None, AHEAD
-        for v in (self._main, self._tail, self._next):
-            if v is None:
-                continue
-            if v.seek_to is not None:
-                return v
-            if v.eof:
-                continue
-            ahead = (v.produced - v.consumed) / v.src.sr
-            if ahead < best_ahead:
-                best, best_ahead = v, ahead
-        return best
+        """The voice that most needs decoding: one being sought, else the least buffered. The queued
+        next song waits until what's being heard is full, so it never takes reads from it."""
+        for voices in ((self._main, self._tail), (self._next,)):
+            best, best_ahead = None, AHEAD
+            for v in voices:
+                if v is None:
+                    continue
+                if v.seek_to is not None:
+                    return v
+                if v.eof:
+                    continue
+                ahead = (v.produced - v.consumed) / v.src.sr
+                if ahead < best_ahead:
+                    best, best_ahead = v, ahead
+            if best is not None:
+                return best
+        return None
 
     def _decode_loop(self):
         while True:
@@ -482,6 +490,9 @@ class PlayerEngine(QObject):
             self.playingChanged.emit()
             self.ended.emit()
             return
+        if self._dry != self._dry_seen and not self._underrun:  # audible, so leave a trace in the log
+            gap, self._dry_seen = self._dry - self._dry_seen, self._dry
+            print(f"audio ran dry for {gap / self._sr:.2f} s at {self.position():.0f} s: reading the song fell behind", flush=True)
         b = self._playing and self._underrun and not (main is not None and main.eof)
         if b != self._buffering:
             self._buffering = b
@@ -627,6 +638,8 @@ class PlayerEngine(QObject):
                 self._tail = None
         main = self._main
         self._underrun = filled < frames and not self._ended_flag
+        if self._underrun and self._playing and main is not None and main.pos > main.gen_start:
+            self._dry += frames - filled
         eq = self._eq
         if eq is not None and filled:
             eq.process(mix, self._sr)

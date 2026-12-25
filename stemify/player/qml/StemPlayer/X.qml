@@ -40,6 +40,7 @@ QtObject {
     readonly property color cellText: pick("#000000", "#E8E8E8")
     readonly property color tableHead: pick("#70AD47", "#4E7F31")
     readonly property color tableBand: pick("#E2EFDA", "#243020")
+    readonly property color nowFill: pick("#217346", "#1F6B41")  // the playing song's row
     readonly property color good: pick("#C6EFCE", "#1E3B26")
     readonly property color goodText: pick("#006100", "#8FD19E")
     readonly property color bad: pick("#FFC7CE", "#4A1F24")

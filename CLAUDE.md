@@ -99,6 +99,12 @@ EQ maths (biquads, anti-clip preamp, APO import) match across both (`docs/EQUALI
 `docs/eq/make_figures.py` draws graphs from that maths). A behaviour change in one usually needs
 the same change in the other.
 
+**Player buffering.** `player/engine.py` decodes stems straight off the unraid share, `AHEAD` (20 s)
+in front of the playhead. It was 1.5 s, and reads stall for over a second when the server is loaded
+(e.g. the tfbr Unreal builds), which was heard as hitching. A song's start and a seek have no
+buffer yet, so a stall there is still heard. Mid-song gaps print "audio ran dry" (see
+`journalctl --user | grep "ran dry"`). Stemify Mobile uses the same engine.
+
 ## Conventions
 
 - Commit subjects name the product and describe the user-visible result, e.g.

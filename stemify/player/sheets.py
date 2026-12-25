@@ -89,17 +89,18 @@ class Sheet:
 
 
 class SheetModel(QAbstractTableModel):
-    """One sheet for the QML TableView. Roles: display, align, style, playing."""
+    """One sheet for the QML TableView. Roles: display, align, style, playing, played
+    (the queue sheet: songs before the playing one)."""
 
     ROLES = {Qt.ItemDataRole.DisplayRole: b"display", Qt.ItemDataRole.UserRole + 1: b"align",
              Qt.ItemDataRole.UserRole + 2: b"cellStyle", Qt.ItemDataRole.UserRole + 3: b"playing",
-             Qt.ItemDataRole.UserRole + 4: b"bold"}
+             Qt.ItemDataRole.UserRole + 4: b"played"}
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.sheet: Sheet | None = None
         self.playing_key = ""
-        self.playing_pos = -1  # for the queue sheet, where the same song can appear twice
+        self.playing_pos = 0  # its "#" on the queue sheet, where the same song can appear twice
 
     def set_sheet(self, sheet):
         self.beginResetModel()
@@ -142,8 +143,19 @@ class SheetModel(QAbstractTableModel):
             if key == "stemSongs" and row.get(key):
                 return "bar:%.3f" % (row[key] / max(1, row.get("tracks") or row.get("songs") or row[key]))
             return ""
-        if role in (Qt.ItemDataRole.UserRole + 3, Qt.ItemDataRole.UserRole + 4):
-            if s.layout == "queue":
-                return row.get("pos") == self.playing_pos + 1
-            return s.row_kind(index.row()) == SONG and row.get("key") == self.playing_key and bool(self.playing_key)
+        if role == Qt.ItemDataRole.UserRole + 3:
+            return self.is_playing(index.row())
+        if role == Qt.ItemDataRole.UserRole + 4:
+            return s.layout == "queue" and row.get("pos", 0) < self.playing_pos
         return None
+
+    def is_playing(self, r):
+        s = self.sheet
+        if s.layout == "queue":
+            return s.rows[r].get("pos") == self.playing_pos
+        return bool(self.playing_key) and s.rows[r].get("key") == self.playing_key and s.row_kind(r) == SONG
+
+    def playing_row(self):
+        """The playing song's row on this sheet, or -1."""
+        n = len(self.sheet.rows) if self.sheet else 0
+        return next((r for r in range(n) if self.is_playing(r)), -1)
